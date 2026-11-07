@@ -22,10 +22,10 @@ App Store Connect 화면에 그대로 붙여 넣을 값이다. 글자 수 제한
 
 ## URL
 
-GitHub Pages 를 켠 뒤에 유효하다(저장소 Settings ▸ Pages ▸ main 브랜치 /docs).
+문서 전용 공개 저장소 drzekil-dev/hangulmoa-privacy 의 GitHub Pages 로 제공한다(책서랍과 같은 방식). 앱 코드 저장소와 별개다.
 
-- 개인정보 처리방침: https://drzekil-dev.github.io/NFCNameFixer/privacy
-- 지원: https://drzekil-dev.github.io/NFCNameFixer/support
+- 개인정보 처리방침: https://drzekil-dev.github.io/hangulmoa-privacy/
+- 지원: https://drzekil-dev.github.io/hangulmoa-privacy/support.html
 - 마케팅: 비움
 
 ## 홍보 문구 (170자)
