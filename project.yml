@@ -1,0 +1,56 @@
+# 맥 앱스토어판(샌드박스) 프로젝트 정의. `xcodegen generate` 로 HangulMoa.xcodeproj 를 만든다.
+#
+# GitHub 배포판은 여전히 ./build.sh (swiftc + ad-hoc 서명, 샌드박스 없음)로 만든다.
+# 두 빌드는 같은 Sources 를 쓰고, 차이는 다음뿐이다:
+#   - 스토어판은 APPSTORE 플래그로 "업데이트 확인"을 뺀다(스토어가 업데이트한다).
+#   - 스토어판은 샌드박스 권한 파일로 서명한다(AppStore/HangulMoa.entitlements).
+name: HangulMoa
+options:
+  bundleIdPrefix: com.drzekil
+  deploymentTarget:
+    macOS: "13.0"          # build.sh 의 MIN_MACOS, Info.plist 의 LSMinimumSystemVersion 과 같게
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    COPYRIGHT: "© 2026 Lee ShinHyoung"
+
+targets:
+  HangulMoa:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+        excludes:
+          - UpdateChecker.swift      # GitHub 배포판 전용
+      - path: AppIcon.icns
+        buildPhase: resources
+    info:
+      path: Generated/HangulMoa-Info.plist
+      properties:
+        CFBundleDisplayName: 한글모아
+        CFBundleName: 한글모아
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleIconFile: AppIcon
+        CFBundleDevelopmentRegion: ko
+        CFBundleLocalizations: [ko]
+        NSHumanReadableCopyright: $(COPYRIGHT)
+        LSApplicationCategoryType: public.app-category.utilities
+        LSUIElement: true            # 메뉴바 전용 (Dock 아이콘 없음)
+        NSHighResolutionCapable: true
+        ITSAppUsesNonExemptEncryption: false   # 암호화를 쓰지 않는다 (수출 규정 질문 생략)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.drzekil.hangulmoa
+        # Finder·Launchpad 는 번들 파일 이름을 보여 준다(CFBundleDisplayName 이 아니라).
+        # 한국어 사용자만을 위한 앱이므로 파일 이름 자체를 한글로 둔다.
+        PRODUCT_NAME: 한글모아
+        EXECUTABLE_NAME: HangulMoa
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: AppStore/HangulMoa.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE

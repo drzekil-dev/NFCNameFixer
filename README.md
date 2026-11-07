@@ -75,15 +75,27 @@ NFC로 고쳐도 **보내는 방법** 때문에 윈도에서 다시 깨질 수 �
 ```bash
 ./build.sh          # NFCNameFixer.app 생성 (없으면 아이콘도 자동 생성)
 open NFCNameFixer.app
-./tests/run.sh      # 복원·zip·드롭·자동 수정 테스트 (전부 PASS 확인, 약 1분)
+./tests/run.sh      # 복원·접근 권한·zip·드롭·자동 수정 테스트 (전부 PASS 확인, 약 1분)
 ```
+
+### 맥 앱스토어판 빌드
+
+스토어판은 같은 소스를 샌드박스 권한으로 서명한 것입니다. `project.yml`에서 Xcode 프로젝트를 만들어 빌드합니다.
+
+```bash
+brew install xcodegen
+DEVELOPMENT_TEAM=<팀 ID> ./AppStore/archive.sh   # ~/Desktop/한글모아-<버전>/한글모아.pkg 생성
+```
+
+GitHub 배포판과 다른 점은 두 가지입니다. "업데이트 확인"이 없고(스토어가 업데이트합니다), 사용자가 끌어다 놓거나 감시 폴더로 지정한 항목에만 접근합니다. 네트워크 권한은 없습니다. 설계와 샌드박스에서 확인한 내용은 [docs/superpowers/specs/2026-10-09-app-store-design.md](docs/superpowers/specs/2026-10-09-app-store-design.md)에 있습니다.
 
 ## 동작 원리 (핵심)
 
 - `FileManager`/`URL`은 디스크의 NFD 바이트를 **읽는 즉시 NFC 문자열로 정규화**해버려서,
   Foundation API만으로는 "이 이름이 NFD다"라는 사실조차 알 수 없습니다.
 - 그래서 POSIX `opendir`/`readdir`로 **raw 바이트**를 직접 읽고, `rename(2)`에 raw 바이트
-  경로를 그대로 넘깁니다. APFS는 정규화 비민감이지만 바이트는 **보존**하므로,
+  경로를 그대로 넘깁니다. 끌어다 놓은 항목 자신의 이름은 그 항목을 열어 `fcntl(F_GETPATH)`로
+  얻습니다(샌드박스에서는 부모 폴더를 열 수 없기 때문입니다). APFS는 정규화 비민감이지만 바이트는 **보존**하므로,
   source(NFD)와 dest(NFC)의 바이트가 다르면 디스크에 실제로 NFC 바이트로 저장됩니다.
 - 변환 필요 여부는 `String.compare(_:options: .literal)` 로 판단합니다(정규화 없이 코드 유닛 비교).
 - 폴더는 **하위 항목을 먼저** 변환한 뒤 자신을 변환합니다(경로 무효화 방지).
@@ -98,6 +110,7 @@ NFCNameFixer/
 │  ├─ DropProcessor.swift      # 드롭 분류·처리·요약 (zip / 그 외) ← 테스트 대상
 │  ├─ ArchiveAutoFixer.swift   # 감시 폴더 zip 자동 수정(대기·재시도) + 처리 기록 ← 테스트 대상
 │  ├─ FolderWatcher.swift      # FSEvents 폴더 감시 + 누락 방지 (직렬 큐)
+│  ├─ FolderAccess.swift       # 감시 폴더 접근 권한 저장·복원 (보안 범위 북마크)
 │  ├─ WatchStore.swift         # 설정/상태 (감시 폴더, 자동시작 등)
 │  ├─ UpdateChecker.swift      # GitHub 릴리스 기반 업데이트 확인
 │  ├─ NFCNameFixerApp.swift    # 메뉴바 앱 + 패널
@@ -112,6 +125,8 @@ NFCNameFixer/
 ├─ chrome-extension/           # Chrome 확장 — 업로드 시 NFD→NFC 정규화
 ├─ tools/                      # 앱 아이콘 생성기 (make_icon.swift / .sh)
 ├─ Info.plist                  # LSUIElement=true (메뉴바 전용)
+├─ project.yml                 # 맥 앱스토어판 프로젝트 정의 (xcodegen)
+├─ AppStore/                   # 스토어판 권한 파일, 아카이브 스크립트, 스토어 문구, 스크린샷 합성기
 ├─ build.sh
 ├─ check.sh                    # 폴더의 NFC 여부 검사 스크립트
 ├─ MANUAL.md                   # 사용 설명서(간단)

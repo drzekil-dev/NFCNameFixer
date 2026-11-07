@@ -113,6 +113,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    /// Finder 의 "다음으로 열기"나 `open -a` 로 넘어온 항목은 드롭존에 놓은 것과 똑같이 처리한다.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let paths = urls.filter(\.isFileURL).map(\.path)
+        guard !paths.isEmpty else { return }
+        store.processDrop(paths: paths)
+    }
+
     @objc private func toggleWindow(_ sender: Any?) {
         if window.isVisible {
             window.orderOut(nil)
@@ -187,7 +194,6 @@ struct PanelView: View {
     @ObservedObject var store: WatchStore
     // @State private var mode: Mode = .toNFC
     @State private var isTargeted = false
-    @State private var dropSummary = ""
     // @State private var restoreSummary = ""
 
     private var appVersion: String {
@@ -215,7 +221,10 @@ struct PanelView: View {
                 Text("버전 \(appVersion)")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
+                #if !APPSTORE
+                // App Store 판은 스토어가 업데이트하므로 자체 확인 경로를 두지 않는다.
                 Button("업데이트 확인") { checkForUpdate() }
+                #endif
                 Button("종료") {
                     NotificationCenter.default.post(name: .nfcQuitRequested, object: nil)
                 }
@@ -237,8 +246,8 @@ struct PanelView: View {
             dropZone(title: "여기에 폴더 / 파일 / zip 끌어다 놓기",
                      subtitle: "(폴더는 감시 목록에 추가, zip은 내부 이름까지 수정)",
                      onDrop: handleNFCDrop)
-            if !dropSummary.isEmpty {
-                Text(dropSummary).font(.caption).foregroundStyle(.secondary)
+            if !store.dropSummary.isEmpty {
+                Text(store.dropSummary).font(.caption).foregroundStyle(.secondary)
             }
 
             Divider()
@@ -406,7 +415,7 @@ struct PanelView: View {
     private func handleNFCDrop(_ providers: [NSItemProvider]) {
         collectPaths(providers) { paths in
             DispatchQueue.main.async {
-                store.processDrop(paths: paths) { outcome in dropSummary = outcome.summary }
+                store.processDrop(paths: paths)
             }
         }
     }
@@ -425,8 +434,9 @@ struct PanelView: View {
     }
     */
 
-    // MARK: - 업데이트 확인
+    // MARK: - 업데이트 확인 (GitHub 배포판 전용)
 
+    #if !APPSTORE
     private func checkForUpdate() {
         UpdateChecker.check { latest, error in
             DispatchQueue.main.async {
@@ -451,6 +461,8 @@ struct PanelView: View {
             }
         }
     }
+
+    #endif
 
     // MARK: - 헬퍼
 

@@ -48,8 +48,8 @@ cp "$WORK/drop/win.zip" "$WORK/win.orig.zip"
 out="$("$BIN" "$FOLDER" "$FILE" "$WORK/drop/direct.zip" "$WORK/drop/win.zip" "$WORK/drop/dup.zip")"
 echo "$out" | sed 's/^/   /'
 
-# 폴더(1) + 메모(1) + 안쪽 zip 파일명(1) + 단일 파일(1) = 변환 4, 검사 4
-[[ "$out" == *"변환 4개 · 검사 4개"* ]] && pass "폴더·파일 NFC 변환 4개" || failmsg "변환 요약"
+# 폴더(1) + 메모(1) + 안쪽 zip 파일명(1) + 단일 파일(1) = 변환 4. 직접 놓은 zip 3개도 이름 검사 대상 → 검사 7.
+[[ "$out" == *"변환 4개 · 검사 7개"* ]] && pass "폴더·파일 NFC 변환 4개 (zip 3개 포함 검사 7개)" || failmsg "변환 요약"
 [[ "$out" == *"zip 3개: 이름 수정 1개 · 항목 제거 "*"오류 1개"* ]] && pass "zip 3개 중 1개 수정·1개 오류 요약" || failmsg "zip 요약"
 [[ "$out" == *"⚠︎ dup.zip: 미지원 zip"* ]] && pass "이름 충돌 zip 실패 사유 표시" || failmsg "오류 사유 줄"
 [[ "$out" != *"win.zip"* ]] && cmp -s "$WORK/drop/win.zip" "$WORK/win.orig.zip" && pass "윈도 zip 은 오류 아님·원본 그대로" || failmsg "윈도 zip 처리"
@@ -69,5 +69,37 @@ INNER="$WORK/drop/작업폴더/안쪽압축.zip"
 echo "▶ 같은 묶음을 다시 드롭 (멱등)"
 out2="$("$BIN" "$WORK/drop/작업폴더" "$WORK/drop/단일파일.txt" "$WORK/drop/direct.zip")"
 [[ "$out2" == *"변환 0개"* ]] && [[ "$out2" == *"이름 수정 0개 · 항목 제거 0개"* ]] && pass "재드롭 시 변경 0" || failmsg "재드롭: $out2"
+
+echo "▶ 직접 놓은 zip 의 파일 이름이 NFD 인 경우 — 파일 이름과 내부 이름 둘 다 고친다"
+mkdir "$WORK/nfdzip"
+ZIP_NFD="$(python3 -c "import unicodedata;print(unicodedata.normalize('NFD','보낼압축.zip'))")"
+(cd "$WORK/zsrc" && ditto -c -k --sequesterRsrc . "$WORK/nfdzip/$ZIP_NFD")
+outz="$("$BIN" "$WORK/nfdzip/$ZIP_NFD")"
+[[ "$outz" == *"변환 1개 · 검사 1개"* ]] && [[ "$outz" == *"zip 1개: 이름 수정 1개"* ]] && pass "요약에 파일 이름 변환과 내부 수정이 모두 표시" || failmsg "NFD zip 요약: $outz"
+[[ "$(./check.sh "$WORK/nfdzip" | tail -1)" == *"0개"* ]] && pass "zip 파일 자신의 이름이 NFC" || failmsg "zip 파일 이름이 NFD 로 남음"
+python3 - "$WORK/nfdzip/보낼압축.zip" <<'PY' && pass "그 zip 의 내부 이름도 수정됨" || failmsg "NFD 이름 zip 의 내부"
+import sys, zipfile, unicodedata
+L = zipfile.ZipFile(sys.argv[1]).infolist()
+sys.exit(0 if L and all(i.filename == unicodedata.normalize("NFC", i.filename) and not i.filename.startswith("__MACOSX") for i in L) else 1)
+PY
+
+echo "▶ 열 수 없는 항목(읽기 권한 없는 파일)도 이름은 변환 — 부모 폴더 훑기로 되돌아가는 경로"
+mkdir "$WORK/noread"
+NOREAD_NFD="$(python3 -c "import unicodedata;print(unicodedata.normalize('NFD','잠긴파일.txt'))")"
+: > "$WORK/noread/$NOREAD_NFD"; chmod 000 "$WORK/noread/$NOREAD_NFD"
+out3="$("$BIN" "$WORK/noread/$NOREAD_NFD")"
+[[ "$out3" == *"변환 1개 · 검사 1개"* ]] && [[ "$(./check.sh "$WORK/noread" | tail -1)" == *"0개"* ]] && pass "읽기 권한 없는 파일 이름 변환" || failmsg "읽기 권한 없는 파일: $out3"
+chmod 644 "$WORK/noread/"* 2>/dev/null || true
+
+echo "▶ 끊어진 심볼릭 링크와 끝에 / 가 붙은 폴더 경로"
+mkdir "$WORK/misc"
+python3 - "$WORK/misc" <<'PY'
+import os, sys, unicodedata
+N = lambda s: unicodedata.normalize("NFD", s)
+os.symlink("/nonexistent-target", os.path.join(sys.argv[1], N("끊어진링크")))
+os.makedirs(os.path.join(sys.argv[1], N("끝슬래시폴더")))
+PY
+out4="$("$BIN" "$WORK/misc/끊어진링크" "$WORK/misc/끝슬래시폴더/")"
+[[ "$out4" == *"변환 2개 · 검사 2개"* ]] && [[ "$(./check.sh "$WORK/misc" | tail -1)" == *"0개"* ]] && [[ -L "$WORK/misc/끊어진링크" ]] && pass "링크 자신의 이름 변환(대상은 따라가지 않음)·끝 슬래시 처리" || failmsg "링크/슬래시: $out4"
 
 if [ "$fail" -eq 0 ]; then echo; echo "✅ 드롭 테스트 전체 통과"; else echo; echo "❌ 드롭 테스트 실패 ${fail}건"; exit 1; fi

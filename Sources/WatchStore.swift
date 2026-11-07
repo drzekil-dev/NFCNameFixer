@@ -15,13 +15,21 @@ final class WatchStore: ObservableObject {
     /// 새 문제가 생겼을 때 호출(시스템 알림용). 메인 스레드.
     var onProblems: (([ProcessRecord]) -> Void)?
 
+    /// 드롭/열기 처리 결과 요약(패널 표시용).
+    @Published var dropSummary = ""
+
     private let watcher = FolderWatcher()
     private let defaults = UserDefaults.standard
+    private let access = FolderAccess()
     private let kFolders = "watchedFolders"
     private let kWatching = "isWatching"
 
     init() {
-        watchedFolders = defaults.stringArray(forKey: kFolders) ?? []
+        let saved = defaults.stringArray(forKey: kFolders) ?? []
+        // 저장해 둔 접근 권한을 되살린다(샌드박스). 폴더가 옮겨졌으면 새 경로로 갱신된다.
+        let restored = access.restore(paths: saved)
+        if restored != saved { defaults.set(restored, forKey: kFolders) }
+        watchedFolders = restored
         isWatching = (defaults.object(forKey: kWatching) as? Bool) ?? true
         launchAtLogin = (SMAppService.mainApp.status == .enabled)
 
@@ -53,12 +61,14 @@ final class WatchStore: ObservableObject {
 
     func addFolder(_ path: String) {
         guard !watchedFolders.contains(path) else { return }
+        access.grant(path: path)               // 다음 실행 때도 열 수 있도록 권한 저장
         watchedFolders.append(path)
         defaults.set(watchedFolders, forKey: kFolders)
         if isWatching { watcher.start(paths: watchedFolders) }
     }
 
     func removeFolder(_ path: String) {
+        access.revoke(path: path)
         watchedFolders.removeAll { $0 == path }
         defaults.set(watchedFolders, forKey: kFolders)
         if isWatching { watcher.start(paths: watchedFolders) }
@@ -88,9 +98,10 @@ final class WatchStore: ObservableObject {
 
     /// 드롭된 경로들을 처리한다(zip 은 내부 이름 수정, 그 외는 NFC 변환).
     /// 감시 큐에서 직렬 실행되고, 드롭된 폴더는 감시 목록에 추가한다. 결과는 메인 스레드로 전달.
-    func processDrop(paths: [String], completion: @escaping (DropOutcome) -> Void) {
+    func processDrop(paths: [String], completion: @escaping (DropOutcome) -> Void = { _ in }) {
         watcher.perform({ DropProcessor.process(paths: paths) }) { [weak self] outcome in
             for dir in outcome.folders { self?.addFolder(dir) }
+            self?.dropSummary = outcome.summary
             completion(outcome)
         }
     }

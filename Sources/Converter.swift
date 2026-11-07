@@ -37,11 +37,21 @@ final class NFCConverter {
     // MARK: - 루트 처리
 
     /// 드롭된 항목은 OS가 NFC 문자열로 정규화해 넘겨줄 수 있으므로,
-    /// 부모 디렉터리를 raw로 훑어 실제 on-disk 이름(바이트)을 찾아낸 뒤 처리한다.
+    /// 실제 on-disk 이름(바이트)을 찾아낸 뒤 처리한다.
+    ///
+    /// 1순위는 항목 자신을 열어 `F_GETPATH` 로 디스크 경로를 얻는 것이다. App Store 샌드박스에서는
+    /// 사용자가 고른 항목에만 접근할 수 있어 부모 폴더를 열 수 없기 때문이다(실측: EPERM).
+    /// 열 수 없는 항목(읽기 권한 없는 파일 등)은 부모 디렉터리를 raw 로 훑는 방식으로 되돌아간다.
     private func processRoot(_ rootBytes: [UInt8]) {
         var bytes = rootBytes
         // 끝의 '/' 제거
         while bytes.count > 1, bytes.last == 0x2f { bytes.removeLast() }
+
+        if let disk = diskPath(bytes), let slash = disk.lastIndex(of: 0x2f), slash + 1 < disk.count {
+            processEntry(parent: Array(disk[..<slash]), name: Array(disk[(slash + 1)...]), isDir: statIsDir(disk))
+            return
+        }
+
         guard let slash = bytes.lastIndex(of: 0x2f) else {
             stats.errors.append("잘못된 경로: \(String(decoding: rootBytes, as: UTF8.self))")
             return
@@ -107,6 +117,19 @@ final class NFCConverter {
         var c = bytes.map { CChar(bitPattern: $0) }
         c.append(0)
         return c
+    }
+
+    /// 항목을 열어 커널이 아는 실제 경로(디스크에 저장된 바이트 그대로)를 얻는다.
+    /// 정규화만 다른 경로 문자열로 열어도 디스크의 이름이 돌아온다. 심볼릭 링크는 링크 자신을 연다.
+    private func diskPath(_ path: [UInt8]) -> [UInt8]? {
+        let c = cString(path)
+        // O_NONBLOCK: FIFO 를 열다가 멈추지 않도록.
+        let fd = c.withUnsafeBufferPointer { open($0.baseAddress!, O_RDONLY | O_SYMLINK | O_NONBLOCK) }
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(fd, F_GETPATH, &buf) == 0 else { return nil }
+        return buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
     }
 
     private func findEntry(parent: [UInt8], matching leaf: [UInt8]) -> Entry? {

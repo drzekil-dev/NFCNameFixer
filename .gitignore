@@ -4,3 +4,10 @@
 # 빌드 산출물
 NFCNameFixer.app/
 *.zip
+
+# 스토어판 프로젝트 — project.yml 에서 xcodegen 으로 생성
+*.xcodeproj
+Generated/
+DerivedData/
+build/
+xcuserdata/

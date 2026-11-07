@@ -7,6 +7,10 @@ swiftc -O -o /tmp/nfc_tests Sources/MojibakeRestorer.swift tests/main.swift
 echo "▶ 복원 로직 테스트 실행"
 /tmp/nfc_tests
 echo
+echo "▶ 감시 폴더 접근 권한 테스트"
+swiftc -O -o /tmp/nfc_access_tests Sources/FolderAccess.swift tests/access/main.swift
+/tmp/nfc_access_tests
+echo
 echo "▶ zip 내부 이름 수정 테스트"
 ./tests/zip_test.sh
 

@@ -99,14 +99,39 @@ enum ZipNameFixer {
         // 임시 파일에 쓰고 → 검증 → 교체.
         let dir = (path as NSString).deletingLastPathComponent
         let base = (path as NSString).lastPathComponent
-        let tmp = (dir as NSString).appendingPathComponent(".\(base).nfctmp-\(getpid())")
-        do {
+        let sibling = (dir as NSString).appendingPathComponent(".\(base).nfctmp-\(getpid())")
+        if FileManager.default.createFile(atPath: sibling, contents: nil) {
+            // 같은 폴더에 쓸 수 있다 → 임시 파일을 rename 으로 원자 교체.
+            do {
+                try write(archive: archive, plans: plans, source: data, to: sibling)
+                try verify(sibling, against: plans)
+                try replace(original: path, with: sibling)
+            } catch {
+                unlink(sibling)
+                throw error
+            }
+        } else {
+            // 같은 폴더에 쓸 수 없다. App Store 샌드박스에서 zip 하나만 권한을 받으면 형제 파일을
+            // 만들 수 없다(실측: EPERM). 시스템이 주는 교체용 임시 폴더에 쓴 뒤 replaceItemAt 으로 바꾼다.
+            let fileURL = URL(fileURLWithPath: path)
+            let tmpDir: URL
+            do {
+                tmpDir = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                     appropriateFor: fileURL, create: true)
+            } catch {
+                throw ZipFixError.io("임시 파일 생성 실패 (\(error.localizedDescription))")
+            }
+            defer { try? FileManager.default.removeItem(at: tmpDir) }
+            let tmp = tmpDir.appendingPathComponent(base).path
             try write(archive: archive, plans: plans, source: data, to: tmp)
             try verify(tmp, against: plans)
-            try replace(original: path, with: tmp)
-        } catch {
-            unlink(tmp)
-            throw error
+            var st = stat()
+            if stat(path, &st) == 0 { chmod(tmp, st.st_mode & 0o7777) }
+            do {
+                _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: URL(fileURLWithPath: tmp))
+            } catch {
+                throw ZipFixError.io("교체 실패 (\(error.localizedDescription))")
+            }
         }
         result.changed = true
         return result

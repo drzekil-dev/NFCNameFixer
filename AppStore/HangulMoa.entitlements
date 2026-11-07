@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 맥 앱스토어는 샌드박스가 필수다. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- 사용자가 끌어다 놓거나 고른 파일·폴더의 이름을 바꾸고 zip 을 다시 쓴다. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- 감시 폴더 권한을 앱 재실행 뒤에도 유지한다(보안 범위 북마크). -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<!-- 네트워크 권한은 없다. 이 앱은 어디에도 접속하지 않는다. -->
+</dict>
+</plist>

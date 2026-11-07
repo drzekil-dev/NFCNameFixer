@@ -20,8 +20,8 @@ struct DropOutcome {
 
 /// 드롭된 경로들을 분류해 처리한다 — UI 와 무관한 순수 로직(테스트 대상).
 ///
-/// - 직접 드롭한 zip: 풀지 않고 내부 항목 이름을 고친다(`ZipNameFixer`).
-/// - 그 외 파일·폴더: 이름을 NFC 로 변환한다(`NFCConverter`, 폴더는 하위까지).
+/// - 모든 항목: 이름을 NFC 로 변환한다(`NFCConverter`, 폴더는 하위까지).
+/// - 직접 드롭한 zip: 추가로, 풀지 않고 내부 항목 이름을 고친다(`ZipNameFixer`).
 ///   폴더 안에 든 zip 은 파일 이름만 변환하고 내부는 건드리지 않는다.
 enum DropProcessor {
     static func process(paths: [String]) -> DropOutcome {
@@ -31,8 +31,10 @@ enum DropProcessor {
         outcome.folders = others.filter { isDirectory($0) }
         var lines: [String] = []
 
-        if !others.isEmpty {
-            let stats = NFCConverter().run(rootPaths: others)
+        // 이름 변환은 zip 을 포함한 전부에 한다 — zip 파일 자신의 이름도 NFD 일 수 있다.
+        // (zip 내부 수정보다 먼저 한다. 정규화만 다른 경로는 같은 파일이라 아래에서 그대로 열린다.)
+        let stats = NFCConverter().run(rootPaths: paths)
+        if !others.isEmpty || stats.renamed > 0 || !stats.errors.isEmpty {
             outcome.convert = stats
             lines.append("변환 \(stats.renamed)개 · 검사 \(stats.scanned)개"
                          + (stats.errors.isEmpty ? "" : " · 오류 \(stats.errors.count)개"))

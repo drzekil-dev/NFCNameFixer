@@ -31,6 +31,7 @@ SOURCES=(
     Sources/NameRestorer.swift
     Sources/UpdateChecker.swift
     Sources/FolderWatcher.swift
+    Sources/FolderAccess.swift
     Sources/WatchStore.swift
     Sources/NFCNameFixerApp.swift
 )
