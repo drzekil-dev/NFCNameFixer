@@ -38,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])  // 좌클릭=창, 우클릭=메뉴
         }
+        // macOS 는 아이콘 표시 여부를 앱별로 저장한다. 한번 숨겨지면(Cmd 로 끌어내기 등) 다음 실행부터
+        // 앱은 떠 있는데 아이콘만 안 보이고, 이 앱은 아이콘이 유일한 입구라 들어갈 길이 없어진다(이슈 #1).
+        // 실행할 때마다 표시 상태로 되돌린다.
+        statusItem.isVisible = true
         updateStatusIcon(problem: false)
 
         // 창 준비(숨김 상태로 생성). 내용 크기에 맞춰 자동 리사이즈.
@@ -70,6 +74,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // 시스템 알림(보조 신호). 권한은 첫 문제가 생겼을 때 요청한다.
         UNUserNotificationCenter.current().delegate = self
         store.onProblems = { [weak self] records in self?.postNotification(records) }
+
+        // 처음 실행하면 창을 한 번 띄워, 메뉴바 앱인 줄 몰라도 바로 쓸 수 있게 한다.
+        let launchedKey = "hasLaunchedBefore"
+        if !UserDefaults.standard.bool(forKey: launchedKey) {
+            UserDefaults.standard.set(true, forKey: launchedKey)
+            if store.watchedFolders.isEmpty {              // 이전 버전부터 쓰던 사용자에게는 띄우지 않는다
+                DispatchQueue.main.async { [weak self] in self?.showWindow() }
+            }
+        }
+    }
+
+    /// 실행 중인 앱을 Finder·Launchpad·Spotlight 에서 다시 열면 창을 보여 준다.
+    /// 아이콘이 노치 뒤로 밀리거나 시스템 설정에서 꺼져 있어도 들어올 수 있는 길이다.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showWindow()
+        return false
     }
 
     private func updateStatusIcon(problem: Bool) {
@@ -108,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async { [weak self] in
-            if let self = self, !self.window.isVisible { self.toggleWindow(nil) }
+            self?.showWindow()
             completionHandler()
         }
     }
@@ -124,18 +144,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if window.isVisible {
             window.orderOut(nil)
         } else {
-            store.rescanOnAppear()             // 권한 부여 후 자동 복구 + 누락 점검
-            store.markProblemsSeen()           // 창을 열었으니 메뉴바 경고는 내린다
-            positionUnderStatusItem()
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
+            showWindow()
         }
     }
 
-    /// 메뉴바 아이콘 바로 아래에 창을 배치.
+    /// 창을 열거나, 이미 열려 있으면 앞으로 가져온다.
+    private func showWindow() {
+        if !window.isVisible {
+            store.rescanOnAppear()             // 권한 부여 후 자동 복구 + 누락 점검
+            store.markProblemsSeen()           // 창을 열었으니 메뉴바 경고는 내린다
+            positionUnderStatusItem()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// 메뉴바 아이콘 바로 아래에 창을 배치. 아이콘이 실제로 보이지 않으면 화면 가운데에 둔다
+    /// (숨은 아이콘의 좌표는 (0,0) 등이라 그대로 쓰면 창이 화면 밖으로 나간다).
     private func positionUnderStatusItem() {
         guard let button = statusItem.button,
-              let buttonWindow = button.window else { window.center(); return }
+              let buttonWindow = button.window,
+              buttonWindow.occlusionState.contains(.visible) else { window.center(); return }
         let rectInWindow = button.convert(button.bounds, to: nil)
         let rectOnScreen = buttonWindow.convertToScreen(rectInWindow)
         let size = window.frame.size
